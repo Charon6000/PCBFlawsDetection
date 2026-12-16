@@ -1,2 +1,7 @@
 numpy
 torch
+torchmetrics
+torchvision
+optuna
+matplotlib
+numpy

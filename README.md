@@ -32,8 +32,8 @@ The starting folder architecture looks like this:
 
 The test, train and val folders contains folder of images and labels with kind of flaw and coordinates of the failure (bounding box).
 For this project we will need only 1 folder with images and 1 folder with labels.
-We can just start the program ```sorting.py``` which switch starting architecture into the one we actually need.
+We can just start the program ```sort.py``` which switch starting architecture into the one we actually need.
 
 ```bash
-python image_preparation/sorting.py
+python sort.py
  ```

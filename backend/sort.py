@@ -1,32 +1,15 @@
 import shutil
+import config
 from pathlib import Path
 
-DATA = Path(__file__).resolve().parent.parent / "data"
-IMAGES_PATH = DATA / "images"
-LABELS_PATH = DATA / "labels"
-
-SPLITS = [
-    DATA / "test" / "images",
-    DATA / "test" / "labels",
-    DATA / "train" / "images",
-    DATA / "train" / "labels",
-    DATA / "val" / "images",
-    DATA / "val" / "labels",
-    # subfolders should be above cause of the removing process
-    DATA / "test",
-    DATA / "train",
-    DATA / "val"
-]
-
-
 def sort_data():
-    IMAGES_PATH.mkdir(parents=True, exist_ok=True)
-    LABELS_PATH.mkdir(parents=True, exist_ok=True)
+    config.IMAGES_PATH.mkdir(parents=True, exist_ok=True)
+    config.LABELS_PATH.mkdir(parents=True, exist_ok=True)
 
     labels = 0
     images = 0
 
-    for split_dir in SPLITS:
+    for split_dir in config.SPLITS:
         if not split_dir.exists():
             continue
 
@@ -38,11 +21,11 @@ def sort_data():
 
             if file.suffix.lower() == ".txt":
                 labels += 1
-                shutil.copy(file, LABELS_PATH / f"{labels}_pcb.txt")
+                shutil.copy(file, config.LABELS_PATH / f"{labels}_pcb.txt")
                 file.unlink(missing_ok=True) # deleting label
             elif file.suffix.lower() == ".jpg":
                 images += 1
-                shutil.copy(file, IMAGES_PATH / f"{images}_pcb.jpg")
+                shutil.copy(file, config.IMAGES_PATH / f"{images}_pcb.jpg")
                 file.unlink(missing_ok=True) # deleting photo
 
         # deleting directory
