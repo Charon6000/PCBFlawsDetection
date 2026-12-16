@@ -2,6 +2,7 @@ from pathlib import Path
 
 # Folder with images and labels from dataset
 DATA = Path(__file__).resolve().parent / "data"
+MODELS = Path(__file__).resolve().parent / "models"
 
 # folders with images and labels
 IMAGES_PATH = DATA / "images"

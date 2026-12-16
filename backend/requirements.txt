@@ -1,7 +1,7 @@
-numpy
+--extra-index-url https://download.pytorch.org/whl/cu134
 torch
-torchmetrics
 torchvision
+torchmetrics
 optuna
 matplotlib
 numpy
