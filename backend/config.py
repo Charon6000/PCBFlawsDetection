@@ -1,5 +1,7 @@
 from pathlib import Path
 
+NUM_CLASSES = 6
+
 # Folder with images and labels from dataset
 DATA = Path(__file__).resolve().parent / "data"
 MODELS = Path(__file__).resolve().parent / "models"
@@ -21,3 +23,12 @@ SPLITS = [
     DATA / "train",
     DATA / "val"
 ]
+
+SPLIT_NAMES = ["test", "train", "val"]
+
+SEED = 42
+VALID_RATIO = 0.15
+TRAIN_RATIO = 0.75
+
+CROP_SIZE = 128
+CROP_CONTEXT = 1.2
