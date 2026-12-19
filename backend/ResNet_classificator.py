@@ -27,7 +27,7 @@ class ResidualUnit(nn.Module):
 
 # ResNet-34 Implementation
 class ResNet34(nn.Module):
-    def __init__(self):
+    def __init__(self, num_classes = 6):
         super().__init__()
         layers = [
             nn.Conv2d(in_channels=3, out_channels=64, kernel_size=7, stride=2, padding=3, bias=False),
@@ -43,7 +43,7 @@ class ResNet34(nn.Module):
         layers += [
             nn.AdaptiveAvgPool2d(output_size=1),
             nn.Flatten(),
-            nn.LazyLinear(6),
+            nn.Linear(512, num_classes),
         ]
         self.resnet = nn.Sequential(*layers)
 

@@ -2,7 +2,7 @@ import torch, torchvision, config, optuna, copy, time
 import torch.nn as nn
 import torchvision.transforms.v2 as T
 
-def train_with_early_stopping(model, optimizer, criterion, metric, train_loader, valid_loader, n_epochs, patience=10, checkpoint_path = config.MODELS / "model_trained.pt", scheduler = None, device = 'cpu'):
+def train_with_early_stopping(model, optimizer, criterion, metric, train_loader, valid_loader, n_epochs, patience=10, checkpoint_path = config.MODELS / "model_trained.pt", scheduler = None, device = 'cpu', warmup_epochs=0):
     history = {"train_losses":[], "train_metrics":[], "valid_metrics":[]}
     best_metric = .0
     patience_counter = 0
@@ -34,7 +34,8 @@ def train_with_early_stopping(model, optimizer, criterion, metric, train_loader,
             best = " (best)"
             patience_counter = 0
         else:
-            patience_counter += 1
+            if epoch >= warmup_epochs: 
+                patience_counter += 1
             best = ""
 
         # Show feedback
@@ -42,12 +43,12 @@ def train_with_early_stopping(model, optimizer, criterion, metric, train_loader,
         history["train_losses"].append(total_loss/len(train_loader))
         history["valid_metrics"].append(valid_metric)
         history["train_metrics"].append(train_metric)
-        print(f"\nEpoch: {epoch + 1}/{n_epochs}, loss: {history["train_losses"][-1]:.4f}, train score: {train_metric:.4f}, valid score: {valid_metric:.4f}, time: {t1-t0:.4f}s")
+        print(f"\nEpoch: {epoch + 1}/{n_epochs}, loss: {history["train_losses"][-1]:.4f}, train score: {train_metric:.4f}, valid score: {valid_metric:.4f}, time: {t1-t0:.4f}s{best}")
 
         if patience <= patience_counter:
             print("Early stopping!")
             break
-    model.load_state_dict(torch.load(checkpoint_path))
+    model.load_state_dict(torch.load(checkpoint_path, map_location=device))
     return history
 
 def evaluate(model, valid_loader, metrics, device):
