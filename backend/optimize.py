@@ -1,14 +1,11 @@
 import torch, optuna, config, torchmetrics, copy, argparse
 import torch.nn as nn
-from ResNet_classificator import ResNet34
+from ResNet_classificator import build_resnet_model
 from preprocces import train_valid_test_Loaders, split_data, Standarize
 from train import train_with_early_stopping, evaluate
 
-def build_model(standarize):
-    return nn.Sequential(standarize, ResNet34(num_classes=config.NUM_CLASSES))
-
 def objective(trial, train_loader, valid_loader, model_dict, device, n_epochs, standarize):
-    model = build_model(copy.deepcopy(standarize)).to(device)
+    model = build_resnet_model(copy.deepcopy(standarize)).to(device)
     max_lr = trial.suggest_float("max_lr", 3e-4, 3e-3, log=True)
     weight_decay = trial.suggest_float("weight_decay", 1e-6, 1e-3, log=True)
     criterion = nn.CrossEntropyLoss()
@@ -67,7 +64,7 @@ def main(n_epochs, n_trials):
     print("The best score:", study.best_value)
 
     # Final check of saved model performance
-    model = build_model(copy.deepcopy(standarize)).to(device)
+    model = build_resnet_model(copy.deepcopy(standarize)).to(device)
     model.load_state_dict(torch.load(config.MODELS / "model_trained.pt", map_location = device))
     metrics = torchmetrics.Accuracy(task="multiclass", num_classes=6).to(device)
     print("Test accuracy: ", evaluate(model, test_loader, metrics, device))

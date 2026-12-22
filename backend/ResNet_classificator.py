@@ -1,4 +1,4 @@
-import torch.nn as nn
+import torch.nn as nn, config
 import torch.nn.functional as F
 from functools import partial
 
@@ -49,3 +49,6 @@ class ResNet34(nn.Module):
 
     def forward(self, X):
         return self.resnet(X)
+
+def build_resnet_model(standarize):
+    return nn.Sequential(standarize, ResNet34(num_classes=config.NUM_CLASSES))
