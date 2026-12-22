@@ -1,6 +1,7 @@
-import torch
+import torch, config
 import torch.nn as nn
 from torchvision.transforms import v2 as V
+from torchvision.transforms.v2 import functional as F
 from torchvision.io import ImageReadMode, decode_image
 
 preprocess_pipeline = V.Compose([
@@ -23,8 +24,11 @@ class ModelPredictionChecker(nn.Module):
         # Spliting into small 128x128 photos [N, 3, 128, 128] (size can be changed)
         patches = x.unfold(1, self.patch_size, self.stride).unfold(2, self.patch_size, self.stride) 
         patches = patches.permute(1, 2, 0, 3, 4).reshape(-1, 3, self.patch_size, self.patch_size)
+        device = next(self.model.parameters()).device
+        patches = patches.to(device)
 
         probs = torch.softmax(self.model(patches), dim=1)
         max_probs, classes = torch.max(probs, dim=1)
         best_patch = torch.argmax(max_probs).item()
+        
         return classes[best_patch].item(), best_patch

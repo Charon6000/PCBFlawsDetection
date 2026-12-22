@@ -5,3 +5,4 @@ torchmetrics
 optuna
 matplotlib
 numpy
+flask
