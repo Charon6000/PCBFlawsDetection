@@ -3,7 +3,6 @@
 A PyTorch-based machine learning project designed to classify defects in cropped PCB (Printed Circuit Board) images.
 A trained model can be used through a small Flask API.
 
-> **Note:** Bounding box visualization around detected defects is currently under development.
 
 ## Project Structure
 
@@ -19,6 +18,7 @@ All code lives in the `backend` directory.
 | `optimize.py` | Optuna hyperparameter search, training and the final test of the best model. |
 | `check_model.py` | Tests one or more models and draws plots, allows comparing models. |
 | `check_prediction.py` | `ModelPredictionChecker` - runs a model over a whole PCB photo. |
+| `gradcam.py` | Grad-CAM heatmap of a whole photo, sent by the API together with the prediction. |
 | `serwer.py` | Flask API that serves the model. |
 | `CustomCNN_Classifier.py` | Helper layers for the custom CNN (work in progress). |
 
@@ -226,10 +226,14 @@ curl -X POST --data-binary @path/to/photo.jpg http://127.0.0.1:5000/resnet_predi
 Response:
 
 ```json
-{"predicted_class": 2, "predicted_confidence": 0.96, "patch_index": 40}
+{"predicted_class": 2, "predicted_confidence": 0.96, "patch_index": 40, "gradcam": "data:image/jpeg;base64,..."}
 ```
 
+`gradcam` is the photo with the Grad-CAM heatmap of the predicted class on it (red = the places that made the model choose this class). It is a data URL, so on the frontend it can be used directly: `<img src={data.gradcam} alt="Grad-CAM" />`. The scale is relative to the photo (the hottest place is red), and the image has the same size as the uploaded photo.
+
 An empty body returns status `400`.
+
+A browser may call the API from another address only if the API allows it. `serwer.py` allows `http://localhost:3000` (the Next.js dev server). If the frontend runs elsewhere, set the `FRONTEND_ORIGIN` environment variable before starting the server.
 
 ### How the prediction is made
 
@@ -242,6 +246,7 @@ An empty body returns status `400`.
 ## Known Limitations
 
 - The model was trained only on crops centered on a defect and has **no "no defect" class**. When the API runs over a whole photo, it always returns the best-scoring patch, even on a clean board or a background patch.
+- For the same reason the Grad-CAM heatmap can light up a clean background: a hot background is a false alarm of the model, not a defect. Adding "no defect" crops to the training data is the fix.
 - The API returns a single prediction per photo and no bounding boxes yet.
 - Photos smaller than 128 px in any dimension are not supported by the API.
 - The split by original photo depends on the file names (`GROUP_PATTERN` in `config.py`). If the names do not contain the original photo (for example they were replaced by random ones), copies of one photo cannot be recognized and can still land in different splits. Check it with `python sort.py --inspect`. `check_model.py --check-duplicates` finds identical crops, but not slightly changed ones. For an honest result, also test the model on photos that are not from the dataset.
