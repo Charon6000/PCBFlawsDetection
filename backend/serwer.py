@@ -1,17 +1,13 @@
-import torch, os, tempfile
+import torch, os, tempfile, config
 from PIL import Image
 from flask import Flask, current_app, jsonify, request
 from preprocces import Standarize
 from check_prediction import ModelPredictionChecker
 from ResNet_classificator import build_resnet_model
+from gradCam import gradcam_overlay
 
 def init_checker(model_path):
-    if torch.cuda.is_available():
-        device = "cuda"
-    elif torch.backends.mps.is_available():
-        device = "mps"
-    else:
-        device = "cpu"
+    device = config.get_device()
 
     standarize = Standarize(torch.zeros(3), torch.ones(3))
     model = build_resnet_model(standarize)
@@ -24,7 +20,14 @@ def init_checker(model_path):
 def create_app():
     app = Flask(__name__)
 
-    app.extensions["resnet"] = init_checker("models/resnet.pt")
+    app.extensions["resnet"] = init_checker("models/model_trained.pt")
+
+    # Setting header for browser, apparrently it is neccessary
+    @app.after_request
+    def allow_frontend(response):
+        response.headers["Access-Control-Allow-Origin"] = os.environ.get("FRONTEND_ORIGIN", "http://localhost:3000")
+        response.headers["Access-Control-Allow-Headers"] = "Content Type"
+        return response
 
     @app.post("/resnet_prediction")
     def predict():
@@ -38,11 +41,18 @@ def create_app():
 
         try:
             checker = current_app.extensions["resnet"]
-            result = checker(tmp_path)
+            predicted_class, predicted_confidence, patch_index = checker(tmp_path)
+            gradcam = gradcam_overlay(checker.model, tmp_path, predicted_class)
         finally:
             os.remove(tmp_path)
 
-        return jsonify({"predicted_class": result[0], "predicted_confidence": result[1]})
+        return jsonify({
+                "predicted_class": predicted_class,
+                "predicted_confidence": predicted_confidence,
+                "patch_index": patch_index,
+                "gradcam": gradcam
+              })
+    
     return app
 
 if __name__ == "__main__":
