@@ -1,4 +1,5 @@
 from pathlib import Path
+import torch
 
 NUM_CLASSES = 6
 
@@ -39,3 +40,11 @@ RAISE_LR = 0.3
 # "photo" = all copies and tiles of one photo stay together (minimum needed to avoid leaks),
 # "board" = all photos of one physical board stay together (stricter, but only a few boards exist, so the validation and test sets are small and uneven)
 GROUP_LEVEL = "photo"
+
+# Checking for the most optiml device to train
+def get_device():
+    if torch.cuda.is_available():
+        return "cuda"
+    if torch.backends.mps.is_available():
+        return "mps"
+    return "cpu"
