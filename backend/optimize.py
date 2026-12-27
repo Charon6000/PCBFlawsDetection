@@ -24,13 +24,7 @@ def objective(trial, train_loader, valid_loader, model_dict, device, n_epochs, s
 def main(n_epochs, n_trials):
     torch.manual_seed(config.SEED)
 
-    # Checking for the most optiml device to train
-    if torch.cuda.is_available():
-        device = 'cuda'
-    elif torch.backends.mps.is_available():
-        device = 'mps'
-    else:
-        device = 'cpu'
+    device = config.get_device()
 
     # spliting data and setting standarizer
     train_data, valid_data, test_data = split_data()
