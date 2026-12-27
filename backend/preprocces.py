@@ -1,5 +1,5 @@
 import numpy as np
-import config, torch, math
+import config, torch, math, csv
 import torch.nn as nn
 from torchvision.io import ImageReadMode, decode_image
 from torchvision.transforms.v2 import functional as F
@@ -41,12 +41,24 @@ def crop_defect(image, cx, cy, w, h, crop_size = config.CROP_SIZE, context=confi
         crop = F.resize(crop, [crop_size, crop_size], antialias=True)
     return crop
 
+def load_groups():
+    if not config.MANIFEST_PATH.exists():
+        return None
+    with open(config.MANIFEST_PATH, "r", encoding="utf-8") as f:
+        return {row["new_name"]: row["group"] for row in csv.DictReader(f)}
+    
 # Reads all image-label pairs and returns:
 # X      - uint8 tensor [N, 3, crop_size, crop_size] with the cropped defects
 # Y      - long tensor [N] with the class of every defect
 # groups - long tensor [N] with the index of the source image (used to split data without leaking)
 def get_crops(crop_size = config.CROP_SIZE):
     print("Collecting data...")
+
+    group_of = load_groups()
+    if group_of is None:
+        print(f"WARNING: no {config.MANIFEST_PATH.name} found, splitting per file. Copies of one photo can end up in train and test at the same time. Run sort.py again to create the manifest.")
+
+    group_ids ={}
 
     image_files = sorted(
         (f for f in config.IMAGES_PATH.iterdir() if f.suffix.lower() == ".jpg"),
@@ -56,7 +68,7 @@ def get_crops(crop_size = config.CROP_SIZE):
     crops, labels, groups = [],[],[]
     skipped = 0
 
-    for group_id, img_path in enumerate(image_files):
+    for img_path in image_files:
         label_path = config.LABELS_PATH / f"{img_path.stem}.txt"
         if not label_path.exists():
             print(f"Haven't found label for: {img_path.name}")
@@ -67,6 +79,9 @@ def get_crops(crop_size = config.CROP_SIZE):
         if not boxes:
             skipped +=1 
             continue
+
+        group_key = group_of.get(img_path.stem, img_path.stem) if group_of else img_path.stem
+        group_id = group_ids.setdefault(group_key, len(group_ids))
 
         image = decode_image(str(img_path), mode=ImageReadMode.RGB)
         for cls, cx, cy, w, h in boxes:

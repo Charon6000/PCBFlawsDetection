@@ -54,7 +54,7 @@ def main(n_epochs, n_trials):
     best_number = study.best_trial.number
     for trial in config.MODELS.glob("trial_*.pt"):
         if trial.name == f"trial_{best_number}.pt":
-            trial.replace(config.MODELS / "model_trainde.pt")
+            trial.replace(config.MODELS / "model_trained.pt")
         else:
             trial.unlink()
 
