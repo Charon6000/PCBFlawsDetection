@@ -1,496 +1,319 @@
-// File dropzone — xevrion ui-lab (https://github.com/xevrion/ui-lab). MIT License, Copyright (c) 2026 Yash Bavadiya.
-"use client"
 
-import { useSyncExternalStore, useEffect, useId, useRef, useState } from "react"
-import { AnimatePresence, motion } from "motion/react"
-import { cn } from "@/lib/utils"
+'use client';
 
-// Motion's useReducedMotion reads the media query on the very first client
-// render, but the server can't know it, so every component that renders
-// differently under reduced motion broke hydration for those users. This
-// reports false during hydration, matching the server HTML, then the real
-// preference straight after, and follows it if it changes.
-const query = "(prefers-reduced-motion: reduce)";
+import { useRef, useState } from 'react';
 
-function subscribe(onChange: () => void) {
-  const media = window.matchMedia(query);
-  media.addEventListener("change", onChange);
-  return () => media.removeEventListener("change", onChange);
+interface Prediction {
+  filename: string;
+  predicted_class: string;
+  predicted_confidence: number;
+  patch_index: number;
+  gradcam: string;
+  originalPreview: string;
 }
 
-export function useReducedMotion() {
-  return useSyncExternalStore(
-    subscribe,
-    () => window.matchMedia(query).matches,
-    () => false,
-  );
-}
+const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:5000';
 
-// A demo: files are only read for their name and size, and the "upload" is
-// a timer. Nothing is sent anywhere and nothing leaves the browser.
-
-type Entry = { id: number; name: string; size: number };
-
-const EASE_OUT = [0.23, 1, 0.32, 1] as const;
-const ICON_SWAP = { type: "spring", duration: 0.3, bounce: 0 } as const;
-const ENTER = { duration: 0.25, ease: EASE_OUT };
-const LEAVE = { duration: 0.15, ease: EASE_OUT };
-const INSTANT = { duration: 0 };
-// One progress update this often, each eased with a 300ms transition, so the
-// bar moves in the uneven surges of a real upload instead of a smooth ramp.
-const TICK = 280;
-
-// The edge's length in pathLength units: 120 dash-and-gap pairs of one unit
-// each, about 12px apiece on the 440 x 300 zone. A whole number, so the
-// pattern always meets itself cleanly where the path starts and ends.
-const EDGE_LENGTH = 120;
-// Marching loops, so keyframes; each loop moves the dashes exactly one
-// period, so it repeats without a hitch. Closing the gaps is a transition,
-// so a file that leaves mid-seal reverses from wherever it got to.
-const CSS = `
-@keyframes dz-march { to { stroke-dashoffset: -1; } }
-.dz-edge {
-  stroke-dasharray: 0.5 0.5;
-  transition: stroke-dasharray 240ms cubic-bezier(0.23, 1, 0.32, 1), color 150ms ease-out;
-}
-@media (hover: hover) and (pointer: fine) {
-  .dz-zone:hover .dz-edge[data-state="idle"] { animation: dz-march 1.6s linear infinite; }
-}
-.dz-edge[data-state="dragging"] { animation: dz-march 0.6s linear infinite; }
-.dz-edge[data-state="over"] { stroke-dasharray: 1 0; }
-@media (prefers-reduced-motion: reduce) {
-  .dz-edge { animation: none !important; }
-}
-`;
-
-function formatSize(bytes: number) {
-  if (bytes < 1024) return `${bytes} B`;
-  const units = ["KB", "MB", "GB"];
-  let value = bytes / 1024;
-  let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit++;
-  }
-  return `${value < 10 ? value.toFixed(1) : Math.round(value)} ${units[unit]}`;
-}
-
-function hasFiles(e: DragEvent | React.DragEvent) {
-  return !!e.dataTransfer?.types.includes("Files");
-}
-
-export function FileDropzone({
-  onFiles,
-  className,
-}: {
-  onFiles?: (files: File[]) => void;
-  className?: string;
-}) {
-  const reduceMotion = useReducedMotion();
-  const hintId = useId();
-  const [entries, setEntries] = useState<Entry[]>([]);
-  // Somewhere on the page vs over the zone itself: a hint, then an invitation.
-  const [dragging, setDragging] = useState(false);
-  const [over, setOver] = useState(false);
-  const [announcement, setAnnouncement] = useState("");
-
-  const zoneRef = useRef<HTMLButtonElement>(null);
+export default function FileDropzone() {
   const inputRef = useRef<HTMLInputElement>(null);
-  const removeRefs = useRef(new Map<number, HTMLButtonElement>());
-  const nextId = useRef(0);
-  // dragenter and dragleave fire for every child crossed, so a boolean
-  // would flicker off and on. Counting them only reaches 0 on a real exit.
-  const zoneDepth = useRef(0);
 
-  useEffect(() => {
-    let depth = 0;
-    const reset = () => {
-      depth = 0;
-      zoneDepth.current = 0;
-      setDragging(false);
-      setOver(false);
-    };
-    const enter = (e: DragEvent) => {
-      if (!hasFiles(e)) return;
-      if (++depth === 1) setDragging(true);
-    };
-    const leave = (e: DragEvent) => {
-      if (!hasFiles(e)) return;
-      depth = Math.max(0, depth - 1);
-      if (depth === 0) reset();
-    };
-    const dragover = (e: DragEvent) => {
-      if (!hasFiles(e)) return;
-      // Without this, a file dropped a few pixels off target would be opened
-      // by the browser, navigating away from the page.
-      e.preventDefault();
-      if (!zoneRef.current?.contains(e.target as Node) && e.dataTransfer) {
-        e.dataTransfer.dropEffect = "none";
-      }
-    };
-    const drop = (e: DragEvent) => {
-      if (!hasFiles(e)) return;
-      e.preventDefault();
-      reset();
-    };
-    window.addEventListener("dragenter", enter);
-    window.addEventListener("dragleave", leave);
-    window.addEventListener("dragover", dragover);
-    window.addEventListener("drop", drop);
-    return () => {
-      window.removeEventListener("dragenter", enter);
-      window.removeEventListener("dragleave", leave);
-      window.removeEventListener("dragover", dragover);
-      window.removeEventListener("drop", drop);
-    };
-  }, []);
+  const [files, setFiles] = useState<File[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [results, setResults] = useState<Prediction[]>([]);
+  const [isDragging, setIsDragging] = useState(false);
 
-  const add = (list: FileList | null) => {
-    const files = Array.from(list ?? []);
-    if (files.length === 0) return;
-    setEntries((prev) => [
-      ...prev,
-      ...files.map((f) => ({
-        id: nextId.current++,
-        name: f.name,
-        size: f.size,
-      })),
-    ]);
-    setAnnouncement(
-      files.length === 1
-        ? `Added ${files[0].name}`
-        : `Added ${files.length} files`,
+  // Add selected images
+  const addFiles = (selected: FileList | null) => {
+    if (!selected) return;
+
+    const images = Array.from(selected).filter(
+      (file) =>
+        file.type === 'image/jpeg' ||
+        /\.(jpg|jpeg)$/i.test(file.name)
     );
-    onFiles?.(files);
+
+    if (images.length === 0) {
+      setError('Please select JPG or JPEG images.');
+      return;
+    }
+
+    setError('');
+    setResults([]);
+    setFiles((prev) => [...prev, ...images]);
   };
 
-  const remove = (entry: Entry) => {
-    const index = entries.findIndex((e) => e.id === entry.id);
-    const next = entries[index + 1] ?? entries[index - 1];
-    setEntries((prev) => prev.filter((e) => e.id !== entry.id));
-    setAnnouncement(`Removed ${entry.name}`);
-    // Focus would otherwise fall to the body with the removed button.
-    (next ? removeRefs.current.get(next.id) : zoneRef.current)?.focus();
+  // Remove image
+  const removeFile = (index: number) => {
+    setFiles((prev) => prev.filter((_, i) => i !== index));
+    setResults([]);
+  };
+
+  // Upload and analyze images
+  const uploadImages = async () => {
+    if (files.length === 0 || loading) return;
+
+    setLoading(true);
+    setError('');
+    setResults([]);
+
+    const predictions: Prediction[] = [];
+
+    try {
+      for (const file of files) {
+        const response = await fetch(
+          `${API_URL}/resnet_prediction`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': file.type || 'application/octet-stream',
+            },
+            body: file,
+          }
+        );
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(
+            data.error || `Server error: ${response.status}`
+          );
+        }
+
+        predictions.push({
+          filename: file.name,
+          predicted_class: data.predicted_class,
+          predicted_confidence: data.predicted_confidence,
+          patch_index: data.patch_index,
+          gradcam: data.gradcam,
+          originalPreview: URL.createObjectURL(file),
+        });
+
+        // Show results progressively
+        setResults([...predictions]);
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Something went wrong.'
+      );
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
-    <div className={cn("flex w-[min(440px,100%)] flex-col gap-3", className)}>
-      <button
-        ref={zoneRef}
-        type="button"
-        aria-describedby={hintId}
-        onClick={() => inputRef.current?.click()}
-        onDragEnter={(e) => {
-          if (!hasFiles(e)) return;
-          if (++zoneDepth.current === 1) setOver(true);
-        }}
-        onDragLeave={(e) => {
-          if (!hasFiles(e)) return;
-          zoneDepth.current = Math.max(0, zoneDepth.current - 1);
-          if (zoneDepth.current === 0) setOver(false);
-        }}
+    <div className="space-y-6">
+
+      {/* Upload area */}
+      <div
         onDragOver={(e) => {
-          if (!hasFiles(e)) return;
           e.preventDefault();
-          e.dataTransfer.dropEffect = "copy";
+          setIsDragging(true);
         }}
+        onDragLeave={() => setIsDragging(false)}
         onDrop={(e) => {
           e.preventDefault();
-          add(e.dataTransfer.files);
+          setIsDragging(false);
+          addFiles(e.dataTransfer.files);
         }}
-        className={cn(
-          "dz-zone relative flex h-[300px] touch-manipulation flex-col items-center justify-center gap-4 rounded-[24px] px-6 text-center outline-hidden select-none",
-          "transition-[background-color,scale] duration-150 ease-out focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-foreground active:scale-[0.99] motion-reduce:transition-[background-color]",
-          over ? "bg-foreground/5" : dragging ? "bg-foreground/[0.02]" : "",
-        )}
+        onClick={() => inputRef.current?.click()}
+        className={`flex min-h-64 cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed p-8 text-center transition ${
+          isDragging
+            ? 'border-blue-400 bg-blue-500/10'
+            : 'border-white/15 bg-white/[0.03] hover:border-white/30'
+        }`}
       >
-        <style href="file-dropzone" precedence="default">
-          {CSS}
-        </style>
-        {/* The dashed edge is drawn, not a CSS border, so its dashes can
-            move. At rest they sit still; a pointer over the zone sets them
-            slowly marching, a file anywhere on the page makes them hurry,
-            and a file right over the zone closes every gap into one solid
-            line: the zone sealing around what you are about to drop. */}
-        <svg
-          aria-hidden
-          className={cn(
-            "pointer-events-none absolute inset-0 size-full overflow-visible",
-            over
-              ? "text-foreground"
-              : dragging
-                ? "text-foreground/45"
-                : "text-foreground/20 [.dz-zone:hover_&]:text-foreground/35",
-          )}
-        >
-          <rect
-            x="1"
-            y="1"
-            rx="23"
-            style={{ width: "calc(100% - 2px)", height: "calc(100% - 2px)" }}
-            pathLength={EDGE_LENGTH}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={2}
-            data-state={over ? "over" : dragging ? "dragging" : "idle"}
-            className="dz-edge"
-          />
-        </svg>
-        {/* Lifts toward the cursor when a file is right over it, as if
-            reaching up to take it. */}
-        <svg
-          viewBox="0 0 24 24"
-          className={cn(
-            "size-8 text-foreground transition-[translate] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none",
-            over && "-translate-y-1.5 motion-reduce:translate-y-0",
-          )}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={1.5}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden
-        >
-          <path d="M12 15V4.5M7.75 8.5 12 4.25l4.25 4.25" />
-          <path d="M4.75 14.5v3.25a2 2 0 0 0 2 2h10.5a2 2 0 0 0 2-2V14.5" />
-        </svg>
-        <span className="flex flex-col gap-1">
-          {/* Both labels share one cell and crossfade, so the zone never
-              reflows as a file passes over it. */}
-          <span className="grid text-base font-medium text-foreground">
-            <span
-              className={cn(
-                "col-start-1 row-start-1 transition-[opacity,filter] duration-150 ease-out",
-                over && "opacity-0 blur-[4px]",
-              )}
-            >
-              Drop files here or click to browse
-            </span>
-            <span
-              aria-hidden
-              className={cn(
-                "col-start-1 row-start-1 transition-[opacity,filter] duration-150 ease-out",
-                !over && "opacity-0 blur-[4px]",
-              )}
-            >
-              Release to add
-            </span>
-          </span>
-          <span id={hintId} className="text-sm text-muted-foreground">
-            Demo only, files never leave your device
-          </span>
-        </span>
-      </button>
-      <input
-        ref={inputRef}
-        type="file"
-        multiple
-        hidden
-        onChange={(e) => {
-          add(e.target.files);
-          // Cleared so picking the same file again still fires a change.
-          e.target.value = "";
-        }}
-      />
-
-      {/* Grows downward from under the zone; past four rows it scrolls, so
-          the demo never grows without bound. */}
-      <motion.div
-        layoutScroll
-        className="max-h-[264px] overflow-y-auto overscroll-contain [scrollbar-width:thin]"
-      >
-        <ul aria-label="Files" className="relative flex flex-col">
-          <AnimatePresence mode="popLayout" initial={false}>
-            {entries.map((entry) => (
-              <motion.li
-                key={entry.id}
-                layout="position"
-                initial={
-                  reduceMotion
-                    ? { opacity: 0 }
-                    : { opacity: 0, y: 6, filter: "blur(4px)" }
-                }
-                animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-                exit={
-                  reduceMotion
-                    ? { opacity: 0, transition: LEAVE }
-                    : { opacity: 0, scale: 0.98, transition: LEAVE }
-                }
-                transition={{
-                  ...ENTER,
-                  layout: reduceMotion ? INSTANT : ENTER,
-                }}
-              >
-                <FileRow
-                  entry={entry}
-                  reduceMotion={reduceMotion}
-                  removeRef={(el) => {
-                    if (el) removeRefs.current.set(entry.id, el);
-                    else removeRefs.current.delete(entry.id);
-                  }}
-                  onRemove={() => remove(entry)}
-                  onDone={() => setAnnouncement(`Uploaded ${entry.name}`)}
-                />
-              </motion.li>
-            ))}
-          </AnimatePresence>
-        </ul>
-      </motion.div>
-
-      <span className="sr-only" aria-live="polite">
-        {announcement}
-      </span>
-    </div>
-  );
-}
-
-function FileRow({
-  entry,
-  reduceMotion,
-  removeRef,
-  onRemove,
-  onDone,
-}: {
-  entry: Entry;
-  reduceMotion: boolean | null;
-  removeRef: (el: HTMLButtonElement | null) => void;
-  onRemove: () => void;
-  onDone: () => void;
-}) {
-  const [progress, setProgress] = useState(0);
-  const [done, setDone] = useState(false);
-  const onDoneRef = useRef(onDone);
-
-  useEffect(() => {
-    onDoneRef.current = onDone;
-  });
-
-  useEffect(() => {
-    // Bigger files take more ticks: about one per 400 KB, between 5 and 16,
-    // so a small file is done in about 1.5s and none take more than ~5s.
-    const ticks = Math.min(16, Math.max(5, entry.size / 400_000));
-    let p = 0;
-    let timer: ReturnType<typeof setTimeout>;
-    const step = () => {
-      // One tick in six stalls, the way real uploads hang on a slow packet,
-      // and chunks shrink toward the end as the server finishes up.
-      const stall = Math.random() < 1 / 6;
-      const chunk = stall
-        ? 0
-        : ((0.6 + Math.random() * 0.8) / ticks) * (1.2 - p * 0.5);
-      p = Math.min(1, p + chunk);
-      setProgress(p);
-      if (p < 1) {
-        timer = setTimeout(step, TICK);
-      } else {
-        // Lets the bar finish its last surge before the check replaces it.
-        timer = setTimeout(() => {
-          setDone(true);
-          onDoneRef.current();
-        }, 300);
-      }
-    };
-    timer = setTimeout(step, 150);
-    return () => clearTimeout(timer);
-  }, [entry.size]);
-
-  const hidden = reduceMotion
-    ? { scale: 1, opacity: 0, filter: "blur(0px)" }
-    : { scale: 0.25, opacity: 0, filter: "blur(4px)" };
-
-  return (
-    <div className="flex h-16 items-center gap-3 rounded-2xl pr-1 pl-3.5 transition-[background-color] duration-150 ease-out hover:bg-muted">
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className="truncate text-[15px] leading-5 font-medium text-foreground">
-          {entry.name}
-        </span>
-        <div className="flex h-5 items-center gap-3 text-[13px] text-muted-foreground">
-          <span className="shrink-0 tabular-nums">
-            {formatSize(entry.size)}
-          </span>
-          {/* The bar and "Uploaded" share one cell and crossfade. */}
-          <span className="grid flex-1 items-center">
-            <span
-              role="progressbar"
-              aria-label={`Uploading ${entry.name}`}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={Math.round(progress * 100)}
-              className={cn(
-                "col-start-1 row-start-1 h-1 overflow-hidden rounded-full bg-foreground/10 transition-[opacity] duration-200 ease-out",
-                done && "opacity-0",
-              )}
-            >
-              <span
-                className="block h-full origin-left rounded-full bg-foreground transition-[scale] duration-300 ease-[cubic-bezier(0.23,1,0.32,1)]"
-                style={{ scale: `${progress} 1` }}
-              />
-            </span>
-            <span
-              className={cn(
-                "col-start-1 row-start-1 transition-[opacity,filter] duration-200 ease-out",
-                !done && "opacity-0 blur-[4px]",
-              )}
-            >
-              Uploaded
-            </span>
-          </span>
+        <div className="mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-500/10 text-2xl text-blue-400">
+          ↑
         </div>
+
+        <h3 className="text-base font-medium">
+          Drop your images here
+        </h3>
+
+        <p className="mt-2 text-sm text-zinc-500">
+          or click to browse files
+        </p>
+
+        <span className="mt-5 rounded-lg bg-white/10 px-3 py-1.5 text-xs text-zinc-400">
+          JPG / JPEG
+        </span>
+
+        <input
+          ref={inputRef}
+          type="file"
+          accept=".jpg,.jpeg,image/jpeg"
+          multiple
+          hidden
+          onChange={(e) => {
+            addFiles(e.target.files);
+            e.target.value = '';
+          }}
+        />
       </div>
 
-      {/* Percentage while uploading, then the check, in one cell. */}
-      <span className="grid w-9 shrink-0 place-items-center text-[13px] text-muted-foreground tabular-nums">
-        <span
-          aria-hidden
-          className={cn(
-            "col-start-1 row-start-1 transition-[opacity,filter] duration-150 ease-out",
-            done && "opacity-0 blur-[4px]",
-          )}
-        >
-          {Math.round(progress * 100)}%
-        </span>
-        <motion.svg
-          viewBox="0 0 16 16"
-          className="col-start-1 row-start-1 size-4 text-foreground"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={1.5}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden
-          initial={false}
-          animate={
-            done ? { scale: 1, opacity: 1, filter: "blur(0px)" } : hidden
-          }
-          transition={ICON_SWAP}
-        >
-          <path d="m3.5 8.5 3 3 6-7" />
-        </motion.svg>
-      </span>
+      {/* Selected files */}
+      {files.length > 0 && (
+        <div className="rounded-xl border border-white/10 bg-white/[0.03] p-5">
 
-      <button
-        ref={removeRef}
-        type="button"
-        aria-label={`Remove ${entry.name}`}
-        onClick={onRemove}
-        className="flex size-9 shrink-0 touch-manipulation items-center justify-center rounded-full text-muted-foreground outline-hidden transition-[scale,color,background-color] duration-150 ease-out select-none hover:bg-foreground/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-foreground active:scale-[0.96] motion-reduce:transition-[color,background-color]"
-      >
-        <svg
-          viewBox="0 0 16 16"
-          className="size-4"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={1.5}
-          strokeLinecap="round"
-          aria-hidden
-        >
-          <path d="m4.75 4.75 6.5 6.5M11.25 4.75l-6.5 6.5" />
-        </svg>
-      </button>
+          <div className="mb-4 flex items-center justify-between">
+            <h3 className="font-medium">Selected images</h3>
+
+            <span className="text-xs text-zinc-500">
+              {files.length} files
+            </span>
+          </div>
+
+          <div className="space-y-2">
+            {files.map((file, index) => (
+              <div
+                key={`${file.name}-${file.lastModified}-${index}`}
+                className="flex items-center justify-between rounded-lg bg-white/[0.04] px-4 py-3"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-sm">{file.name}</p>
+
+                  <p className="mt-1 text-xs text-zinc-500">
+                    {(file.size / 1024).toFixed(1)} KB
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => removeFile(index)}
+                  className="ml-3 rounded-lg px-3 py-2 text-sm text-zinc-500 hover:bg-white/10 hover:text-white disabled:opacity-40"
+                >
+                  ✕
+                </button>
+              </div>
+            ))}
+          </div>
+
+          {/* Analyze button */}
+          <button
+            type="button"
+            onClick={uploadImages}
+            disabled={loading || files.length === 0}
+            className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-medium text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {loading ? (
+              <>
+                <span className="animate-spin">⟳</span>
+                Analyzing images...
+              </>
+            ) : (
+              <>
+                <span>↑</span>
+                Analyze images
+              </>
+            )}
+          </button>
+        </div>
+      )}
+
+      {/* Error */}
+      {error && (
+        <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-4 text-sm text-red-400">
+          {error}
+        </div>
+      )}
+
+      {/* Results */}
+      {results.length > 0 && (
+        <div className="space-y-5">
+
+          <h3 className="text-lg font-medium">
+            Analysis results
+          </h3>
+
+          {results.map((result, index) => {
+            const gradcamSrc = result.gradcam.startsWith('data:image/')
+              ? result.gradcam
+              : `data:image/png;base64,${result.gradcam}`;
+
+            return (
+              <div
+                key={`${result.filename}-${index}`}
+                className="rounded-xl border border-white/10 bg-white/[0.03] p-5"
+              >
+                <h4 className="mb-4 font-medium">
+                  {result.filename}
+                </h4>
+
+                {/* Images */}
+                <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+
+                  {/* Original */}
+                  <div>
+                    <p className="mb-2 text-sm text-zinc-400">
+                      Original image
+                    </p>
+
+                    <img
+                      src={result.originalPreview}
+                      alt={`Original ${result.filename}`}
+                      className="max-h-96 w-full rounded-xl object-contain"
+                    />
+                  </div>
+
+                  {/* Grad-CAM */}
+                  <div>
+                    <p className="mb-2 text-sm text-zinc-400">
+                      Grad-CAM
+                    </p>
+
+                    <img
+                      src={gradcamSrc}
+                      alt={`Grad-CAM ${result.filename}`}
+                      className="max-h-96 w-full rounded-xl object-contain"
+                    />
+                  </div>
+
+                </div>
+
+                {/* Prediction information */}
+                <div className="mt-5 grid grid-cols-1 gap-4 border-t border-white/10 pt-4 sm:grid-cols-3">
+
+                  <div>
+                    <p className="text-xs text-zinc-500">
+                      Predicted class
+                    </p>
+
+                    <p className="mt-1 font-medium text-blue-400">
+                      {result.predicted_class}
+                    </p>
+                  </div>
+
+                  <div>
+                    <p className="text-xs text-zinc-500">
+                      Confidence
+                    </p>
+
+                    <p className="mt-1 font-medium">
+                      {(result.predicted_confidence * 100).toFixed(1)}%
+                    </p>
+                  </div>
+
+                  <div>
+                    <p className="text-xs text-zinc-500">
+                      Patch index
+                    </p>
+
+                    <p className="mt-1 font-medium">
+                      {result.patch_index}
+                    </p>
+                  </div>
+
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
     </div>
   );
-}
-
-export default function FileDropzoneDemo() {
-  return <FileDropzone />;
 }

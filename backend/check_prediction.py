@@ -31,4 +31,4 @@ class ModelPredictionChecker(nn.Module):
         max_probs, classes = torch.max(probs, dim=1)
         best_patch = torch.argmax(max_probs).item()
         
-        return classes[best_patch].item(), best_patch
+        return classes[best_patch].item(),max_probs[best_patch].item(), best_patch

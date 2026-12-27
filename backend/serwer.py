@@ -25,8 +25,13 @@ def create_app():
     # Setting header for browser, apparrently it is neccessary
     @app.after_request
     def allow_frontend(response):
-        response.headers["Access-Control-Allow-Origin"] = os.environ.get("FRONTEND_ORIGIN", "http://localhost:3000")
-        response.headers["Access-Control-Allow-Headers"] = "Content Type"
+        response.headers["Access-Control-Allow-Origin"] = os.environ.get(
+            "FRONTEND_ORIGIN", "http://localhost:3000"
+        )
+        response.headers["Access-Control-Allow-Headers"] = "Content-Type"
+        response.headers["Access-Control-Allow-Methods"] = "POST, OPTIONS"
+        response.headers["Vary"] = "Origin"
+
         return response
 
     @app.post("/resnet_prediction")
