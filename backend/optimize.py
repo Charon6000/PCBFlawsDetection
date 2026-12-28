@@ -53,7 +53,7 @@ def main(n_epochs, n_trials):
             trial.unlink()
 
     # Save best params
-    torch.save(model_dict[best_number], config.MODELS / "bestModelParams.pt")
+    torch.save(model_dict[best_number], config.MODELS / "bestTrainingParams.pt")
     print("The best parameters:", study.best_params)
     print("The best score:", study.best_value)
 

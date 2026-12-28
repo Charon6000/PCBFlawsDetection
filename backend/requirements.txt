@@ -6,3 +6,4 @@ optuna
 matplotlib
 numpy
 flask
+ultralytics

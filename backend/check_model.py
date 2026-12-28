@@ -222,7 +222,7 @@ def main():
     splits = [s for s in ("train", "valid", "test") if s in splits]
 
     args.out.mkdir(parents=True, exist_ok=True)
-    device = get_device()
+    device = config.get_device()
     print(f"Device: {device}")
 
     train_data, valid_data, test_data = split_data()

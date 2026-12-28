@@ -48,3 +48,12 @@ def get_device():
     if torch.backends.mps.is_available():
         return "mps"
     return "cpu"
+
+CLASS_NAMES = [
+    "mouse bite",
+    "spur",
+    "missing hole",
+    "short",
+    "open circuit",
+    "spurious copper",
+]

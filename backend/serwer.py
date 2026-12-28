@@ -52,7 +52,7 @@ def create_app():
             os.remove(tmp_path)
 
         return jsonify({
-                "predicted_class": predicted_class,
+                "predicted_class": config.CLASS_NAMES[predicted_class],
                 "predicted_confidence": predicted_confidence,
                 "patch_index": patch_index,
                 "gradcam": gradcam
